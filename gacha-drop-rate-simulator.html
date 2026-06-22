@@ -1,0 +1,1782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gacha Drop Rate Simulator</title>
+  <style>
+    /* ===== Theme tokens ===== */
+    :root {
+      --bg: #111827;            /* page background - dark charcoal grey */
+      --card: #1f2937;          /* card surface - slightly lighter grey */
+      --card-2: #243042;        /* nested / hover surface */
+      --border: rgba(255, 255, 255, 0.08);  /* subtle card borders */
+      --text: #f9fafb;          /* near-white primary text */
+      --text-muted: #9ca3af;    /* muted grey text */
+      --accent: #14b8a6;        /* teal - single accent */
+      --accent-soft: rgba(20, 184, 166, 0.12);
+      --accent-border: rgba(20, 184, 166, 0.35);
+
+      /* rarity tiers (readable on dark) */
+      --ssr: #fbbf24;   /* gold / amber */
+      --sr:  #a78bfa;   /* purple */
+      --r:   #4ade80;   /* green */
+      --n:   #cbd5e1;   /* light grey */
+
+      /* status */
+      --ok:  #22c55e;
+      --bad: #ef4444;
+
+      --radius: 14px;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.25);
+      --maxw: 1000px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+              Helvetica, Arial, "Apple Color Emoji", sans-serif;
+    }
+
+    /* ===== Base ===== */
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    /* ===== Header ===== */
+    .header {
+      width: 100%;
+      background: linear-gradient(135deg, #1f2937 0%, #161f2e 55%, #111827 100%);
+      border-bottom: 1px solid var(--border);
+      box-shadow: 0 1px 0 rgba(255, 255, 255, 0.02) inset;
+    }
+
+    .header-inner {
+      max-width: var(--maxw);
+      margin: 0 auto;
+      padding: 40px 24px 36px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: 999px;
+      color: #5eead4;                  /* lighter teal for contrast on dark */
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .badge .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.6);
+      animation: pulse 2.4s ease-out infinite;
+    }
+
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0.55); }
+      70%  { box-shadow: 0 0 0 8px rgba(20, 184, 166, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(20, 184, 166, 0); }
+    }
+
+    .title {
+      margin: 16px 0 6px;
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    /* ===== Layout ===== */
+    .container {
+      max-width: var(--maxw);
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    /* ===== Card ===== */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 22px 24px;
+    }
+
+    .card + .card { margin-top: 20px; }
+
+    .card-title {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    /* ===== Settings body ===== */
+    .settings-body { margin-top: 20px; }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    /* ===== Drop-rate editor ===== */
+    .rate-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    @media (max-width: 560px) {
+      .rate-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .rate-field {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rate-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+
+    .rate-label .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    .rate-input-wrap { position: relative; }
+
+    .rate-input {
+      width: 100%;
+      padding: 11px 30px 11px 13px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 15px;
+      font-weight: 600;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+
+    .rate-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.18);
+    }
+
+    /* hide native number spinners (we show a % suffix instead) */
+    .rate-input::-webkit-outer-spin-button,
+    .rate-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    .rate-input { -moz-appearance: textfield; appearance: textfield; }
+
+    .rate-suffix {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+
+    /* live total status badge */
+    .rate-total-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      border: 1px solid transparent;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rate-total-badge.ok {
+      color: #4ade80;
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .rate-total-badge.bad {
+      color: #f87171;
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+
+    .rate-hint {
+      margin: 16px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .rate-hint strong { color: var(--text); font-weight: 700; }
+
+    /* rarity tier colors */
+    .rarity-SSR { color: var(--ssr); }
+    .rarity-SR  { color: var(--sr); }
+    .rarity-R   { color: var(--r); }
+    .rarity-N   { color: var(--n); }
+
+    /* sections after the first get a divider */
+    .section + .section {
+      margin-top: 24px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* rolls + price row */
+    .roll-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 560px) {
+      .roll-grid { grid-template-columns: 1fr; }
+    }
+
+    .rate-input.no-suffix { padding-right: 13px; }
+
+    /* quick-set preset buttons */
+    .preset-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .preset-caption {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 2px;
+    }
+
+    .preset-btn {
+      padding: 7px 13px;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color .15s, color .15s, background .15s;
+    }
+
+    .preset-btn:hover {
+      color: var(--text);
+      border-color: var(--accent-border);
+      background: rgba(20, 184, 166, 0.08);
+    }
+
+    .preset-btn.active {
+      color: #5eead4;
+      border-color: var(--accent);
+      background: rgba(20, 184, 166, 0.16);
+    }
+
+    .preset-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.25);
+    }
+
+    /* ===== Buttons ===== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 9px;
+      font-family: var(--font);
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background .15s, border-color .15s, color .15s, transform .1s ease, box-shadow .15s;
+    }
+
+    .btn:hover { transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #062722;            /* dark text for contrast on teal */
+    }
+    .btn-primary:hover { background: #0fa595; border-color: #0fa595; box-shadow: 0 6px 18px rgba(20, 184, 166, 0.30); }
+
+    .btn-secondary {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text);
+    }
+    .btn-secondary:hover {
+      border-color: var(--accent-border);
+      background: rgba(20, 184, 166, 0.08);
+    }
+
+    .btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.25);
+    }
+
+    /* ===== Card header with actions ===== */
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .card-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    /* ===== Item pool table ===== */
+    .table-wrap { width: 100%; overflow-x: auto; }
+
+    .pool-table {
+      width: 100%;
+      min-width: 420px;
+      border-collapse: collapse;
+    }
+    .pool-table th {
+      text-align: left;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      padding: 0 12px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .pool-table th.col-rarity { width: 150px; }
+    .pool-table th.col-action { width: 52px; }
+    .pool-table td {
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    .pool-table tbody tr:last-child td { border-bottom: none; }
+    .td-action { text-align: center; }
+
+    .empty-cell {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+      padding: 22px 12px;
+    }
+
+    /* rarity dropdown */
+    .rarity-select {
+      width: 100%;
+      padding: 10px 32px 10px 12px;
+      background-color: var(--bg);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239ca3af' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--font);
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+      outline: none;
+    }
+    .rarity-select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.18);
+    }
+    .rarity-select option {
+      background-color: var(--card);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .rarity-select option[value="SSR"] { color: var(--ssr); }
+    .rarity-select option[value="SR"]  { color: var(--sr); }
+    .rarity-select option[value="R"]   { color: var(--r); }
+    .rarity-select option[value="N"]   { color: var(--n); }
+
+    /* delete / icon button */
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text-muted);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      transition: color .15s, border-color .15s, background .15s;
+    }
+    .icon-btn:hover {
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.5);
+      background: rgba(239, 68, 68, 0.1);
+    }
+    .icon-btn:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+    }
+
+    /* run / simulate action */
+    .run-row { margin-top: 22px; }
+
+    .btn-lg {
+      padding: 13px 28px;
+      font-size: 15px;
+      border-radius: 11px;
+    }
+
+    /* ===== Results ===== */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      margin: 18px 0;
+    }
+    @media (max-width: 860px) { .stat-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 520px) { .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .stat {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+    }
+    .stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .stat-value {
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1.15;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .stat-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .tier-badge {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      border: 1px solid currentColor;   /* color comes from the rarity-XXX class */
+    }
+
+    /* ===== Empty states + footer ===== */
+    .empty-state {
+      margin: 0;
+      padding: 26px 16px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+    .empty-state strong { color: var(--text); font-weight: 700; }
+
+    .footer {
+      max-width: var(--maxw);
+      margin: 0 auto;
+      padding: 26px 24px 44px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+      border-top: 1px solid var(--border);
+    }
+    .footer strong { color: var(--text); font-weight: 700; }
+
+    .insight {
+      margin: 0 0 20px;
+      padding: 12px 14px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 14px;
+    }
+
+    .diff-pos  { color: #4ade80; font-weight: 700; }
+    .diff-neg  { color: #f87171; font-weight: 700; }
+    .diff-zero { color: var(--text-muted); font-weight: 700; }
+
+    /* ===== Graph (pure-CSS bars) ===== */
+    .bar-graph { display: flex; flex-direction: column; gap: 12px; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 48px 1fr auto;
+      align-items: center;
+      gap: 12px;
+    }
+    .bar-label { font-size: 13px; font-weight: 700; letter-spacing: 0.05em; }
+    .bar-track {
+      height: 22px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      min-width: 3px;
+      border-radius: 5px;
+      transition: width .4s ease;
+    }
+    .bar-value {
+      font-size: 13px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .bar-value strong { color: var(--text); }
+
+    /* ===== Roll log (scrollable) ===== */
+    .log-scroll {
+      max-height: 360px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .log-scroll .pool-table { min-width: 360px; }
+    .log-table thead th {
+      position: sticky;
+      top: 0;
+      background: var(--card);
+      z-index: 1;
+      padding: 10px 12px;
+    }
+    .row-ssr { background: rgba(251, 191, 36, 0.10); }     /* gold tint for SSR */
+    .row-ssr:hover { background: rgba(251, 191, 36, 0.16); }
+
+    /* ===== Validation warnings ===== */
+    .warnings {
+      margin-top: 16px;
+      padding: 14px 16px;
+      background: rgba(239, 68, 68, 0.10);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-left: 3px solid #ef4444;
+      border-radius: 10px;
+    }
+    .warnings-title {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #f87171;
+    }
+    .warnings ul { margin: 0; padding-left: 20px; }
+    .warnings li { font-size: 13px; color: var(--text); margin: 4px 0; }
+
+    /* ===== Pity toggle (switch) ===== */
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+    .switch-track {
+      position: relative;
+      flex: none;
+      width: 44px;
+      height: 24px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      transition: background .15s, border-color .15s;
+    }
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: transform .15s, background .15s;
+    }
+    .switch input:checked + .switch-track { background: var(--accent-soft); border-color: var(--accent); }
+    .switch input:checked + .switch-track .switch-thumb { transform: translateX(20px); background: var(--accent); }
+    .switch input:focus-visible + .switch-track { box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.25); }
+    .switch-label { font-size: 14px; color: var(--text); }
+    .switch-label strong { color: var(--accent); font-weight: 700; }
+
+    /* ===== History pity badge ===== */
+    .pity-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .pity-badge.on  { color: #5eead4; background: var(--accent-soft); border-color: var(--accent-border); }
+    .pity-badge.off { color: var(--text-muted); background: var(--bg); border-color: var(--border); }
+
+    /* ===== Player POV ===== */
+    .player-grid { grid-template-columns: repeat(3, 1fr); }
+    @media (max-width: 560px) { .player-grid { grid-template-columns: 1fr; } }
+
+    .free-fields { margin-top: 14px; }
+    .free-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      color: var(--text);
+    }
+    .rate-input.mini { width: 74px; display: inline-block; padding: 9px 10px; }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="header-inner">
+      <span class="badge"><span class="dot"></span>Gacha Toolkit</span>
+      <h1 class="title">Gacha Drop Rate Simulator</h1>
+      <p class="subtitle">Set rates &bull; Build item pool &bull; Simulate &bull; Analyze &bull; Export</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="card" id="settings-card">
+      <h2 class="card-title">Simulation Settings</h2>
+      <div class="settings-body">
+        <div class="section">
+          <div class="section-head">
+            <h3 class="section-title">Drop Rates</h3>
+            <span class="rate-total-badge bad" id="rate-total-badge">&mdash;</span>
+          </div>
+          <div class="rate-grid" id="rate-grid"></div>
+          <p class="rate-hint">Rates must sum to <strong>100%</strong>. Negative values aren&rsquo;t allowed.</p>
+        </div>
+
+        <div class="section">
+          <div class="section-head">
+            <h3 class="section-title">Rolls</h3>
+          </div>
+          <div class="roll-grid">
+            <div class="rate-field">
+              <label class="rate-label" for="num-rolls">Number of rolls</label>
+              <input id="num-rolls" class="rate-input no-suffix" type="number" min="1" step="1"
+                     value="100" inputmode="numeric" aria-label="Number of rolls">
+              <div class="preset-row">
+                <span class="preset-caption">Quick set</span>
+                <button type="button" class="preset-btn" data-rolls="100">100</button>
+                <button type="button" class="preset-btn" data-rolls="1000">1,000</button>
+                <button type="button" class="preset-btn" data-rolls="10000">10,000</button>
+              </div>
+            </div>
+            <div class="rate-field">
+              <label class="rate-label" for="price-roll">Price per roll</label>
+              <input id="price-roll" class="rate-input no-suffix" type="number" min="0" step="1"
+                     value="30" inputmode="decimal" aria-label="Price per roll">
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head"><h3 class="section-title">Pity System</h3></div>
+          <label class="switch">
+            <input type="checkbox" id="pity-toggle">
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span class="switch-label">Guarantee an SSR if too many rolls pass without one</span>
+          </label>
+          <div class="free-fields" id="pity-fields">
+            <div class="free-line">
+              <span>Guarantee an SSR after</span>
+              <input id="pity-rolls" class="rate-input no-suffix mini" type="number" min="1" step="1"
+                     value="90" inputmode="numeric" aria-label="Pity threshold in rolls">
+              <span>rolls without one.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="pool-card">
+      <div class="card-head">
+        <h2 class="card-title">Item Pool</h2>
+        <div class="card-actions">
+          <button type="button" class="btn btn-primary" id="add-item">+ Add Item</button>
+          <button type="button" class="btn btn-secondary" id="reset-items">Reset Default</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="pool-table">
+          <thead>
+            <tr>
+              <th class="col-name">Item</th>
+              <th class="col-rarity">Rarity</th>
+              <th class="col-action"></th>
+            </tr>
+          </thead>
+          <tbody id="pool-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="run-row">
+      <button type="button" class="btn btn-primary btn-lg" id="start-sim">Start Simulation</button>
+    </div>
+
+    <div class="warnings" id="sim-warnings" hidden></div>
+
+    <section class="card" id="results-card">
+      <h2 class="card-title">Results</h2>
+      <p class="empty-state" id="results-empty">No results yet &mdash; set your rates and item pool above, then click <strong>Start Simulation</strong>.</p>
+      <div id="results-content" hidden>
+      <div class="stat-grid" id="stat-grid"></div>
+      <p class="insight" id="insight"></p>
+      <div class="section">
+        <div class="section-head">
+          <h3 class="section-title">Rarity Results</h3>
+        </div>
+        <div class="table-wrap">
+          <table class="pool-table results-table">
+            <thead>
+              <tr>
+                <th>Rarity</th>
+                <th>Target %</th>
+                <th>Count</th>
+                <th>Actual %</th>
+                <th>Difference</th>
+              </tr>
+            </thead>
+            <tbody id="rarity-results-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head"><h3 class="section-title">Graph</h3></div>
+        <div class="bar-graph" id="graph-body"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-head"><h3 class="section-title">Item Results</h3></div>
+        <div class="table-wrap">
+          <table class="pool-table">
+            <thead>
+              <tr><th>Item</th><th>Rarity</th><th>Count</th><th>Actual %</th></tr>
+            </thead>
+            <tbody id="item-results-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <h3 class="section-title">Roll Log</h3>
+          <button type="button" class="btn btn-secondary" id="export-csv">Export CSV</button>
+        </div>
+        <div class="log-scroll">
+          <table class="pool-table log-table">
+            <thead>
+              <tr><th>#</th><th>Rarity</th><th>Item</th><th>Price</th></tr>
+            </thead>
+            <tbody id="roll-log-body"></tbody>
+          </table>
+        </div>
+      </div>
+      </div>
+    </section>
+
+    <section class="card" id="history-card" hidden>
+      <div class="card-head">
+        <h2 class="card-title">Run History</h2>
+        <div class="card-actions">
+          <button type="button" class="btn btn-secondary" id="clear-history">Clear</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="pool-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Rolls</th>
+              <th>SSR</th>
+              <th>SSR %</th>
+              <th>Top Item</th>
+              <th>Pity</th>
+            </tr>
+          </thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="player-card">
+      <h2 class="card-title">Player POV &mdash; Budget &amp; Settings</h2>
+      <div class="settings-body">
+        <div class="section">
+          <div class="roll-grid player-grid">
+            <div class="rate-field">
+              <label class="rate-label" for="player-budget">Budget</label>
+              <input id="player-budget" class="rate-input no-suffix" type="number" min="0" step="1"
+                     value="3000" inputmode="numeric" aria-label="Budget">
+            </div>
+            <div class="rate-field">
+              <label class="rate-label" for="player-price">Price per roll</label>
+              <input id="player-price" class="rate-input no-suffix" type="number" min="0" step="1"
+                     value="30" inputmode="decimal" aria-label="Price per roll (player)">
+            </div>
+            <div class="rate-field">
+              <label class="rate-label" for="player-rounds">Number of rounds</label>
+              <input id="player-rounds" class="rate-input no-suffix" type="number" min="1" step="1"
+                     value="1000" inputmode="numeric" aria-label="Number of rounds">
+            </div>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-head"><h3 class="section-title">Free Roll Bonus</h3></div>
+          <label class="switch">
+            <input type="checkbox" id="free-toggle">
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span class="switch-label">Grant free rolls based on paid rolls</span>
+          </label>
+          <div class="free-fields" id="free-fields" hidden>
+            <div class="free-line">
+              <span>Every</span>
+              <input id="free-every" class="rate-input no-suffix mini" type="number" min="1" step="1" value="10" aria-label="Every N paid rolls">
+              <span>paid rolls grant</span>
+              <input id="free-get" class="rate-input no-suffix mini" type="number" min="0" step="1" value="1" aria-label="Free rolls granted">
+              <span>free roll(s) &mdash; from paid rolls only.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="run-row">
+        <button type="button" class="btn btn-primary btn-lg" id="run-player">Run Player Simulation</button>
+      </div>
+
+      <div class="warnings" id="player-warnings" hidden></div>
+
+      <p class="empty-state" id="player-empty">Set your budget and click <strong>Run Player Simulation</strong> to see your SSR odds.</p>
+
+      <div id="player-results" hidden>
+        <div class="stat-grid" id="player-stats"></div>
+        <p class="insight" id="player-insight"></p>
+        <div class="run-row">
+          <button type="button" class="btn btn-secondary" id="export-player">Export Player POV Summary CSV</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Gacha Drop Rate Simulator &mdash; made by <strong>Von Jasper Bongcac</strong>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // Shared rarity config (reused by later steps: item pool, simulate, export)
+      var RARITIES = [
+        { key: "SSR", def: 1 },
+        { key: "SR",  def: 9 },
+        { key: "R",   def: 30 },
+        { key: "N",   def: 60 }
+      ];
+
+      var grid = document.getElementById("rate-grid");
+      var badge = document.getElementById("rate-total-badge");
+
+      // Build the rate inputs from config
+      RARITIES.forEach(function (r) {
+        var field = document.createElement("div");
+        field.className = "rate-field";
+        field.innerHTML =
+          '<label class="rate-label rarity-' + r.key + '" for="rate-' + r.key + '">' +
+            '<span class="swatch"></span>' + r.key +
+          '</label>' +
+          '<div class="rate-input-wrap">' +
+            '<input id="rate-' + r.key + '" class="rate-input" type="number" min="0" step="0.1" ' +
+                   'value="' + r.def + '" data-key="' + r.key + '" inputmode="decimal" ' +
+                   'aria-label="' + r.key + ' drop rate in percent">' +
+            '<span class="rate-suffix">%</span>' +
+          '</div>';
+        grid.appendChild(field);
+      });
+
+      var inputs = Array.prototype.slice.call(grid.querySelectorAll(".rate-input"));
+
+      function readValue(inp) {
+        var v = parseFloat(inp.value);
+        if (isNaN(v) || v < 0) return 0;   // empty / invalid / negative => 0
+        return v;
+      }
+
+      function getTotal() {
+        return inputs.reduce(function (sum, inp) { return sum + readValue(inp); }, 0);
+      }
+
+      // up to 2 decimals, trailing zeros trimmed
+      function fmt(n) { return (Math.round(n * 100) / 100).toString(); }
+
+      function update() {
+        var total = getTotal();
+        var ok = Math.abs(total - 100) < 1e-9;
+        badge.textContent = (ok ? "✓ " : "✗ ") + fmt(total) + "%";
+        badge.classList.toggle("ok", ok);
+        badge.classList.toggle("bad", !ok);
+      }
+
+      inputs.forEach(function (inp) {
+        inp.addEventListener("input", function () {
+          if (inp.value !== "" && parseFloat(inp.value) < 0) inp.value = "0"; // no negatives
+          update();
+        });
+        // block "-", "+", and scientific-notation "e"
+        inp.addEventListener("keydown", function (e) {
+          if (e.key === "-" || e.key === "+" || e.key === "e" || e.key === "E") e.preventDefault();
+        });
+        // normalise empty/negative to 0 when leaving the field
+        inp.addEventListener("blur", function () {
+          if (inp.value === "" || parseFloat(inp.value) < 0) inp.value = "0";
+          update();
+        });
+      });
+
+      update();
+
+      // ===== Rolls & price =====
+      var rollsInput = document.getElementById("num-rolls");
+      var priceInput = document.getElementById("price-roll");
+      var presetBtns = Array.prototype.slice.call(document.querySelectorAll(".preset-btn"));
+
+      // Highlight the preset that matches the current roll count (if any)
+      function syncPresets() {
+        var v = parseInt(rollsInput.value, 10);
+        presetBtns.forEach(function (b) {
+          b.classList.toggle("active", parseInt(b.getAttribute("data-rolls"), 10) === v);
+        });
+      }
+
+      presetBtns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          rollsInput.value = b.getAttribute("data-rolls");
+          syncPresets();
+        });
+      });
+
+      // Rolls: positive integer only
+      rollsInput.addEventListener("input", function () {
+        if (rollsInput.value !== "" && parseFloat(rollsInput.value) < 1) rollsInput.value = "1";
+        syncPresets();
+      });
+      rollsInput.addEventListener("keydown", function (e) {
+        if (e.key === "-" || e.key === "+" || e.key === "e" || e.key === "E" || e.key === ".") e.preventDefault();
+      });
+      rollsInput.addEventListener("blur", function () {
+        var v = parseInt(rollsInput.value, 10);
+        if (isNaN(v) || v < 1) v = 1;
+        rollsInput.value = String(v);
+        syncPresets();
+      });
+
+      // Price: non-negative (decimals allowed)
+      priceInput.addEventListener("input", function () {
+        if (priceInput.value !== "" && parseFloat(priceInput.value) < 0) priceInput.value = "0";
+      });
+      priceInput.addEventListener("keydown", function (e) {
+        if (e.key === "-" || e.key === "+" || e.key === "e" || e.key === "E") e.preventDefault();
+      });
+      priceInput.addEventListener("blur", function () {
+        if (priceInput.value === "" || parseFloat(priceInput.value) < 0) priceInput.value = "0";
+      });
+
+      syncPresets();
+
+      // ===== Item Pool =====
+      var DEFAULT_ITEMS = [
+        { name: "Diamond",        rarity: "SSR" },
+        { name: "Meteorite Core", rarity: "SSR" },
+        { name: "Emerald",        rarity: "SR" },
+        { name: "Sapphire",       rarity: "SR" },
+        { name: "Gold Ore",       rarity: "R" },
+        { name: "Iron Ore",       rarity: "R" },
+        { name: "Coal",           rarity: "N" },
+        { name: "Cobblestone",    rarity: "N" }
+      ];
+
+      var poolBody = document.getElementById("pool-body");
+      var addItemBtn = document.getElementById("add-item");
+      var resetItemsBtn = document.getElementById("reset-items");
+      var RARITY_KEYS = RARITIES.map(function (r) { return r.key; });
+
+      function makeRaritySelect(selected) {
+        var sel = document.createElement("select");
+        sel.className = "rarity-select rarity-" + selected;
+        sel.setAttribute("aria-label", "Rarity");
+        RARITY_KEYS.forEach(function (key) {
+          var opt = document.createElement("option");
+          opt.value = key;
+          opt.textContent = key;
+          if (key === selected) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        // recolor the closed control to match the chosen tier
+        sel.addEventListener("change", function () {
+          sel.className = "rarity-select rarity-" + sel.value;
+        });
+        return sel;
+      }
+
+      function makeItemRow(item) {
+        var tr = document.createElement("tr");
+
+        var tdName = document.createElement("td");
+        var name = document.createElement("input");
+        name.type = "text";
+        name.className = "rate-input no-suffix";
+        name.placeholder = "Item name";
+        name.value = item && item.name ? item.name : "";
+        name.setAttribute("aria-label", "Item name");
+        tdName.appendChild(name);
+
+        var tdRarity = document.createElement("td");
+        tdRarity.appendChild(makeRaritySelect(item && item.rarity ? item.rarity : "N"));
+
+        var tdAction = document.createElement("td");
+        tdAction.className = "td-action";
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "icon-btn";
+        del.setAttribute("aria-label", "Delete item");
+        del.innerHTML = "&times;";
+        del.addEventListener("click", function () {
+          poolBody.removeChild(tr);
+          renderPoolEmpty();
+        });
+        tdAction.appendChild(del);
+
+        tr.appendChild(tdName);
+        tr.appendChild(tdRarity);
+        tr.appendChild(tdAction);
+        return tr;
+      }
+
+      function renderPoolEmpty() {
+        var emptyRow = poolBody.querySelector(".empty-row");
+        var hasItems = poolBody.querySelector("tr:not(.empty-row)");
+        if (!hasItems && !emptyRow) {
+          var tr = document.createElement("tr");
+          tr.className = "empty-row";
+          var td = document.createElement("td");
+          td.colSpan = 3;
+          td.className = "empty-cell";
+          td.textContent = "No items yet. Add one or reset to defaults.";
+          tr.appendChild(td);
+          poolBody.appendChild(tr);
+        } else if (hasItems && emptyRow) {
+          poolBody.removeChild(emptyRow);
+        }
+      }
+
+      function addItem(item) {
+        var emptyRow = poolBody.querySelector(".empty-row");
+        if (emptyRow) poolBody.removeChild(emptyRow);
+        poolBody.appendChild(makeItemRow(item));
+      }
+
+      function seedDefaultItems() {
+        poolBody.innerHTML = "";
+        DEFAULT_ITEMS.forEach(function (it) { poolBody.appendChild(makeItemRow(it)); });
+        renderPoolEmpty();
+      }
+
+      addItemBtn.addEventListener("click", function () {
+        addItem({ name: "", rarity: "N" });
+        var rows = poolBody.querySelectorAll("tr:not(.empty-row)");
+        var last = rows[rows.length - 1];
+        if (last) last.querySelector("input").focus();
+      });
+
+      resetItemsBtn.addEventListener("click", seedDefaultItems);
+
+      seedDefaultItems();
+
+      // ===== Core simulation =====
+      var startBtn = document.getElementById("start-sim");
+      var resultsCard = document.getElementById("results-card");
+      var statGrid = document.getElementById("stat-grid");
+      var insightEl = document.getElementById("insight");
+      var rarityResultsBody = document.getElementById("rarity-results-body");
+      var graphBody = document.getElementById("graph-body");
+      var itemResultsBody = document.getElementById("item-results-body");
+      var rollLogBody = document.getElementById("roll-log-body");
+      var warnBox = document.getElementById("sim-warnings");
+
+      function showWarnings(list) {
+        warnBox.innerHTML = "";
+        var h = document.createElement("div");
+        h.className = "warnings-title";
+        h.textContent = "⚠ Can't run the simulation — please fix:";
+        warnBox.appendChild(h);
+        var ul = document.createElement("ul");
+        list.forEach(function (msg) {
+          var li = document.createElement("li");
+          li.textContent = msg;
+          ul.appendChild(li);
+        });
+        warnBox.appendChild(ul);
+        warnBox.hidden = false;
+      }
+
+      function clearWarnings() {
+        warnBox.hidden = true;
+        warnBox.innerHTML = "";
+      }
+
+      // ===== Pity + Run History =====
+      var pityRollsInput = document.getElementById("pity-rolls");
+      if (pityRollsInput) {
+        pityRollsInput.addEventListener("keydown", function (e) {
+          if (e.key === "-" || e.key === "+" || e.key === "e" || e.key === "E" || e.key === ".") e.preventDefault();
+        });
+        pityRollsInput.addEventListener("blur", function () {
+          var v = parseInt(pityRollsInput.value, 10);
+          if (isNaN(v) || v < 1) pityRollsInput.value = "90";
+        });
+      }
+      var pityToggle = document.getElementById("pity-toggle");
+      var historyCard = document.getElementById("history-card");
+      var historyBody = document.getElementById("history-body");
+      var clearHistoryBtn = document.getElementById("clear-history");
+      var runHistory = [];   // newest first, capped at 10
+
+      function fmtTime(d) {
+        var p = function (n) { return (n < 10 ? "0" : "") + n; };
+        return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+      }
+
+      function renderHistory() {
+        historyBody.innerHTML = "";
+        if (!runHistory.length) {
+          var er = document.createElement("tr");
+          var ec = document.createElement("td"); ec.colSpan = 6; ec.className = "empty-cell"; ec.textContent = "No runs yet.";
+          er.appendChild(ec); historyBody.appendChild(er);
+          historyCard.hidden = false;
+          return;
+        }
+        runHistory.forEach(function (h) {
+          var tr = document.createElement("tr");
+          var c1 = document.createElement("td"); c1.textContent = fmtTime(h.time);
+          var c2 = document.createElement("td"); c2.textContent = fmtInt(h.rolls);
+          var c3 = document.createElement("td"); c3.textContent = fmtInt(h.ssr);
+          var c4 = document.createElement("td"); c4.textContent = h.ssrPct.toFixed(2) + "%";
+          var c5 = document.createElement("td"); c5.textContent = h.topItem;
+          var c6 = document.createElement("td");
+          var b = document.createElement("span");
+          b.className = "pity-badge " + (h.pity ? "on" : "off");
+          b.textContent = h.pity ? "On" : "Off";
+          c6.appendChild(b);
+          tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3); tr.appendChild(c4); tr.appendChild(c5); tr.appendChild(c6);
+          historyBody.appendChild(tr);
+        });
+        historyCard.hidden = false;
+      }
+
+      if (clearHistoryBtn) clearHistoryBtn.addEventListener("click", function () {
+        runHistory.length = 0;
+        renderHistory();
+      });
+
+      renderHistory();   // show the "No runs yet" empty state before the first run
+      var TIER_COLOR = { SSR: "var(--ssr)", SR: "var(--sr)", R: "var(--r)", N: "var(--n)" };
+
+      function fmtInt(n) { return Number(n).toLocaleString("en-US"); }
+
+      function statTile(label, value, sub, color) {
+        var t = document.createElement("div"); t.className = "stat";
+        var l = document.createElement("div"); l.className = "stat-label"; l.textContent = label; t.appendChild(l);
+        var v = document.createElement("div"); v.className = "stat-value"; v.textContent = value;
+        if (color) v.style.color = color;
+        t.appendChild(v);
+        if (sub) { var s = document.createElement("div"); s.className = "stat-sub"; s.textContent = sub; t.appendChild(s); }
+        return t;
+      }
+
+      // Best Pull tile: item name in its tier color, with a tier badge + count
+      function bestPullTile(bp) {
+        var t = document.createElement("div"); t.className = "stat";
+        var l = document.createElement("div"); l.className = "stat-label"; l.textContent = "Best Pull"; t.appendChild(l);
+        var v = document.createElement("div"); v.className = "stat-value"; v.textContent = bp ? bp.name : "—";
+        if (bp) v.style.color = TIER_COLOR[bp.tier];
+        t.appendChild(v);
+        var s = document.createElement("div"); s.className = "stat-sub";
+        if (bp) {
+          var badge = document.createElement("span");
+          badge.className = "tier-badge rarity-" + bp.tier;
+          badge.textContent = bp.tier;
+          s.appendChild(badge);
+          s.appendChild(document.createTextNode(" ×" + fmtInt(bp.count)));
+        } else {
+          s.textContent = "no items pulled";
+        }
+        t.appendChild(s);
+        return t;
+      }
+
+      function renderResults(d) {
+        var numRolls = d.numRolls, rates = d.rates, rarityCounts = d.rarityCounts, itemCounts = d.itemCounts;
+
+        // item -> rarity (to color the Top Item)
+        var itemRarity = {};
+        RARITY_KEYS.forEach(function (k) { (d.pool[k] || []).forEach(function (nm) { itemRarity[nm] = k; }); });
+
+        // most common ITEM (highest count overall; ties -> first encountered)
+        var topItem = null, topCount = 0;
+        Object.keys(itemCounts).forEach(function (nm) { if (itemCounts[nm] > topCount) { topCount = itemCounts[nm]; topItem = nm; } });
+
+        // best pull: top item of the rarest tier obtained (prefer SSR, then SR, R, N; ties -> pool order)
+        var bestPull = null;
+        for (var ti = 0; ti < RARITY_KEYS.length && !bestPull; ti++) {
+          var tier = RARITY_KEYS[ti];
+          var poolItems = (d.pool && d.pool[tier]) || [];
+          var bName = null, bCount = 0;
+          poolItems.forEach(function (nm) { var c = itemCounts[nm] || 0; if (c > bCount) { bCount = c; bName = nm; } });
+          if (bName) bestPull = { name: bName, count: bCount, tier: tier };
+        }
+
+        var ssr = rarityCounts.SSR || 0;
+        var ssrPct = numRolls ? (ssr / numRolls * 100) : 0;
+
+        // ---- stat cards ----
+        statGrid.innerHTML = "";
+        statGrid.appendChild(statTile("Total Rolls", fmtInt(numRolls)));
+        statGrid.appendChild(statTile("Total Cost", fmtInt(d.totalSpent), "@ " + fmtInt(d.price) + " / roll"));
+        statGrid.appendChild(statTile("SSR Count", fmtInt(ssr), ssrPct.toFixed(2) + "% actual", TIER_COLOR.SSR));
+        // Most Common -> the most-pulled ITEM (name, count, actual %)
+        statGrid.appendChild(statTile("Most Common",
+          topItem || "—",
+          topItem ? ("×" + fmtInt(topCount) + " · " + (numRolls ? (topCount / numRolls * 100) : 0).toFixed(2) + "%") : "no items pulled",
+          topItem ? TIER_COLOR[itemRarity[topItem]] : null));
+        // Best Pull -> top SSR item this run, else rarest tier obtained
+        statGrid.appendChild(bestPullTile(bestPull));
+
+        // ---- insight line ----
+        var expectedSSR = numRolls * ((rates.SSR || 0) / 100);
+        var tol = Math.max(1, expectedSSR * 0.25);
+        var rel = Math.abs(ssr - expectedSSR) <= tol ? "close to" : (ssr > expectedSSR ? "above" : "below");
+        insightEl.textContent = "Got " + fmtInt(ssr) + " SSR — " + rel + " the expected " +
+          expectedSSR.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ".";
+
+        // ---- rarity results table ----
+        rarityResultsBody.innerHTML = "";
+        RARITY_KEYS.forEach(function (k) {
+          var target = rates[k] || 0;
+          var count = rarityCounts[k] || 0;
+          var actual = numRolls ? (count / numRolls * 100) : 0;
+          var diff = actual - target;
+
+          var tr = document.createElement("tr");
+
+          var c1 = document.createElement("td");
+          var sp = document.createElement("span");
+          sp.className = "rarity-" + k; sp.style.fontWeight = "700"; sp.textContent = k;
+          c1.appendChild(sp);
+
+          var c2 = document.createElement("td"); c2.textContent = target.toFixed(2) + "%";
+          var c3 = document.createElement("td"); c3.textContent = fmtInt(count);
+          var c4 = document.createElement("td"); c4.textContent = actual.toFixed(2) + "%";
+
+          var c5 = document.createElement("td");
+          if (Math.abs(diff) < 0.005) { c5.className = "diff-zero"; c5.textContent = "0.00%"; }
+          else { c5.className = diff > 0 ? "diff-pos" : "diff-neg"; c5.textContent = (diff > 0 ? "+" : "") + diff.toFixed(2) + "%"; }
+
+          tr.appendChild(c1); tr.appendChild(c2); tr.appendChild(c3); tr.appendChild(c4); tr.appendChild(c5);
+          rarityResultsBody.appendChild(tr);
+        });
+
+        // ---- graph: one horizontal CSS bar per rarity ----
+        graphBody.innerHTML = "";
+        RARITY_KEYS.forEach(function (k) {
+          var count = rarityCounts[k] || 0;
+          var pct = numRolls ? (count / numRolls * 100) : 0;
+
+          var row = document.createElement("div"); row.className = "bar-row";
+
+          var lab = document.createElement("div"); lab.className = "bar-label rarity-" + k; lab.textContent = k;
+
+          var track = document.createElement("div"); track.className = "bar-track";
+          var fill = document.createElement("div"); fill.className = "bar-fill";
+          fill.style.width = pct + "%";
+          fill.style.background = TIER_COLOR[k];
+          if (count === 0) fill.style.minWidth = "0";
+          track.appendChild(fill);
+
+          var val = document.createElement("div"); val.className = "bar-value";
+          var strong = document.createElement("strong"); strong.textContent = fmtInt(count);
+          val.appendChild(strong);
+          val.appendChild(document.createTextNode(" · " + pct.toFixed(2) + "%"));
+
+          row.appendChild(lab); row.appendChild(track); row.appendChild(val);
+          graphBody.appendChild(row);
+        });
+
+        // ---- item results (sorted by count, descending) ----
+        itemResultsBody.innerHTML = "";
+        var itemRows = Object.keys(itemCounts).map(function (nm) {
+          return { name: nm, count: itemCounts[nm], rarity: itemRarity[nm] || "?" };
+        }).sort(function (a, b) { return b.count - a.count; });
+
+        if (!itemRows.length) {
+          var noTr = document.createElement("tr");
+          var noTd = document.createElement("td"); noTd.colSpan = 4; noTd.className = "empty-cell";
+          noTd.textContent = "No items dropped.";
+          noTr.appendChild(noTd); itemResultsBody.appendChild(noTr);
+        } else {
+          itemRows.forEach(function (it) {
+            var tr = document.createElement("tr");
+            var a1 = document.createElement("td"); a1.textContent = it.name;
+            var a2 = document.createElement("td");
+            var sp = document.createElement("span"); sp.className = "rarity-" + it.rarity; sp.style.fontWeight = "700"; sp.textContent = it.rarity;
+            a2.appendChild(sp);
+            var a3 = document.createElement("td"); a3.textContent = fmtInt(it.count);
+            var a4 = document.createElement("td"); a4.textContent = (numRolls ? (it.count / numRolls * 100) : 0).toFixed(2) + "%";
+            tr.appendChild(a1); tr.appendChild(a2); tr.appendChild(a3); tr.appendChild(a4);
+            itemResultsBody.appendChild(tr);
+          });
+        }
+
+        // ---- roll log: every roll, SSR rows highlighted ----
+        rollLogBody.innerHTML = "";
+        var frag = document.createDocumentFragment();
+        (d.rolls || []).forEach(function (r) {
+          var tr = document.createElement("tr");
+          if (r.rarity === "SSR") tr.className = "row-ssr";
+          var b1 = document.createElement("td"); b1.textContent = fmtInt(r.roll);
+          var b2 = document.createElement("td");
+          var sp2 = document.createElement("span"); sp2.className = "rarity-" + r.rarity; sp2.style.fontWeight = "700"; sp2.textContent = r.rarity;
+          b2.appendChild(sp2);
+          var b3 = document.createElement("td"); b3.textContent = (r.item === null ? "—" : r.item);
+          var b4 = document.createElement("td"); b4.textContent = fmtInt(r.price);
+          tr.appendChild(b1); tr.appendChild(b2); tr.appendChild(b3); tr.appendChild(b4);
+          frag.appendChild(tr);
+        });
+        rollLogBody.appendChild(frag);
+
+        var resEmpty = document.getElementById("results-empty");
+        var resContent = document.getElementById("results-content");
+        if (resEmpty) resEmpty.hidden = true;
+        if (resContent) resContent.hidden = false;
+        resultsCard.hidden = false;
+      }
+
+      // Read the live config straight from the DOM (nothing hardcoded)
+      function readRates() {
+        var rates = {};
+        inputs.forEach(function (inp) { rates[inp.getAttribute("data-key")] = readValue(inp); });
+        return rates;
+      }
+
+      function readPool() {
+        var pool = { SSR: [], SR: [], R: [], N: [] };
+        var rows = Array.prototype.slice.call(poolBody.querySelectorAll("tr:not(.empty-row)"));
+        rows.forEach(function (tr) {
+          var nm = tr.querySelector("input").value.trim();
+          var rar = tr.querySelector("select").value;
+          if (nm && pool[rar]) pool[rar].push(nm);
+        });
+        return pool;
+      }
+
+      function readPrice() {
+        var v = parseFloat(priceInput.value);
+        return (isNaN(v) || v < 0) ? 0 : v;
+      }
+
+      // Weighted pick of a rarity from the configured rates
+      function chooseRarity(rates, total) {
+        var r = Math.random() * total;
+        var acc = 0;
+        for (var i = 0; i < RARITY_KEYS.length; i++) {
+          acc += rates[RARITY_KEYS[i]] || 0;
+          if (r < acc) return RARITY_KEYS[i];
+        }
+        return RARITY_KEYS[RARITY_KEYS.length - 1]; // float-rounding fallback
+      }
+
+      // Uniform pick of an item within a rarity
+      function chooseItem(pool, rarity) {
+        var arr = pool[rarity] || [];
+        if (!arr.length) return null;
+        return arr[Math.floor(Math.random() * arr.length)];
+      }
+
+      function runSimulation() {
+        var rates = readRates();
+        var pool = readPool();
+        var rawRolls = parseInt(rollsInput.value, 10);
+        var price = readPrice();
+        var pityOn = pityToggle.checked;
+        var pityThreshold = parseInt(pityRollsInput.value, 10);
+        var ratesTotal = RARITY_KEYS.reduce(function (s, k) { return s + (rates[k] || 0); }, 0);
+
+        // ---- Validation: block with clear on-screen warnings (never crash) ----
+        var problems = [];
+        if (Math.abs(ratesTotal - 100) > 1e-9) {
+          problems.push("Drop rates must total 100% — they currently total " + (Math.round(ratesTotal * 100) / 100) + "%.");
+        }
+        if (!(rawRolls > 0)) {
+          problems.push("Number of rolls must be greater than 0.");
+        }
+        if (pityOn && !(pityThreshold >= 1)) {
+          problems.push("Pity threshold must be a whole number of at least 1 roll.");
+        }
+        var totalItems = RARITY_KEYS.reduce(function (s, k) { return s + pool[k].length; }, 0);
+        if (totalItems === 0) {
+          problems.push("The item pool is empty — add at least one item.");
+        } else {
+          RARITY_KEYS.forEach(function (k) {
+            if ((rates[k] || 0) > 0 && pool[k].length === 0) {
+              problems.push(k + " has a drop rate above 0% but no items in its pool.");
+            }
+          });
+          if (pityOn && pool.SSR.length === 0 && (rates.SSR || 0) === 0) {
+            problems.push("Pity System is on but there are no SSR items to award.");
+          }
+        }
+
+        if (problems.length) { showWarnings(problems); return null; }
+        clearWarnings();
+
+        var numRolls = rawRolls;
+
+        // Roll! (fresh Math.random draws every run)
+        var rolls = [];
+        var sinceSSR = 0;                          // consecutive non-SSR streak (for pity)
+        for (var i = 1; i <= numRolls; i++) {
+          var rarity;
+          if (pityOn && sinceSSR + 1 >= pityThreshold) {
+            rarity = "SSR";                         // hard pity: guaranteed by the Nth roll without an SSR
+          } else {
+            rarity = chooseRarity(rates, ratesTotal);
+          }
+          sinceSSR = (rarity === "SSR") ? 0 : sinceSSR + 1;
+          var item = chooseItem(pool, rarity);
+          rolls.push({ roll: i, rarity: rarity, item: item, price: price });
+        }
+
+        // ---- Tally totals ----
+        var rarityCounts = { SSR: 0, SR: 0, R: 0, N: 0 };
+        var itemCounts = {};
+        var missing = 0;
+        rolls.forEach(function (r) {
+          if (rarityCounts[r.rarity] !== undefined) rarityCounts[r.rarity]++;
+          if (r.item === null) { missing++; return; }
+          itemCounts[r.item] = (itemCounts[r.item] || 0) + 1;
+        });
+        var totalSpent = numRolls * price;
+
+        // ---- Console report (totals only, for now) ----
+        console.log("%c Gacha Simulation ", "background:#14b8a6;color:#062722;font-weight:bold;border-radius:4px;padding:2px 4px");
+        console.log("Rolls: " + numRolls + "  |  Price/roll: " + price + "  |  Total spent: " + totalSpent);
+        console.log("Configured rates (%):", rates, " sum=" + ratesTotal);
+
+        console.log("Rarity totals:");
+        console.table(RARITY_KEYS.map(function (k) {
+          return {
+            rarity: k,
+            count: rarityCounts[k],
+            "actual %": +(rarityCounts[k] / numRolls * 100).toFixed(2),
+            "configured %": rates[k]
+          };
+        }));
+
+        console.log("Item totals:");
+        console.table(Object.keys(itemCounts).map(function (name) {
+          return { item: name, count: itemCounts[name], "%": +(itemCounts[name] / numRolls * 100).toFixed(2) };
+        }).sort(function (a, b) { return b.count - a.count; }));
+
+        if (missing) console.warn(missing + " roll(s) landed on a rarity with no items in the pool.");
+
+        // ---- Render to the UI ----
+        lastRolls = rolls;
+        renderResults({
+          numRolls: numRolls, price: price, totalSpent: totalSpent,
+          rarityCounts: rarityCounts, itemCounts: itemCounts, rates: rates, pool: pool, rolls: rolls
+        });
+
+        // ---- Record this run in history (newest first, keep last 10) ----
+        var histTop = null, histTopC = 0;
+        Object.keys(itemCounts).forEach(function (nm) { if (itemCounts[nm] > histTopC) { histTopC = itemCounts[nm]; histTop = nm; } });
+        runHistory.unshift({
+          time: new Date(),
+          rolls: numRolls,
+          ssr: rarityCounts.SSR || 0,
+          ssrPct: numRolls ? (rarityCounts.SSR || 0) / numRolls * 100 : 0,
+          topItem: histTop || "—",
+          pity: pityOn
+        });
+        if (runHistory.length > 10) runHistory.length = 10;
+        renderHistory();
+
+        // Expose for manual inspection in the console
+        window.gachaSim = {
+          rolls: rolls,
+          rarityCounts: rarityCounts,
+          itemCounts: itemCounts,
+          totalSpent: totalSpent,
+          numRolls: numRolls,
+          price: price,
+          ratesUsed: rates
+        };
+        console.log("Full roll log stored in window.gachaSim.rolls (" + rolls.length + " entries)");
+
+        return rolls;
+      }
+
+      startBtn.addEventListener("click", runSimulation);
+
+      // ===== Export CSV (entirely client-side, no server) =====
+      var exportBtn = document.getElementById("export-csv");
+      var lastRolls = [];   // updated on every run; consumed by the exporter
+
+      // RFC-4180 field escaping (item names may contain commas/quotes)
+      function csvEscape(s) {
+        s = String(s);
+        return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }
+
+      function exportCSV() {
+        if (!lastRolls.length) { console.warn("Run a simulation first — nothing to export."); return; }
+
+        var lines = ["roll_no,rarity,item_name,price"];
+        lastRolls.forEach(function (r) {
+          lines.push([
+            r.roll,
+            r.rarity,
+            csvEscape(r.item === null ? "" : r.item),
+            r.price
+          ].join(","));
+        });
+        var csv = "﻿" + lines.join("\r\n");   // BOM so Excel reads UTF-8 names correctly
+
+        var blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        var url = URL.createObjectURL(blob);
+
+        var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+        var t = new Date();
+        var stamp = t.getFullYear() + pad(t.getMonth() + 1) + pad(t.getDate()) + "-" +
+                    pad(t.getHours()) + pad(t.getMinutes()) + pad(t.getSeconds());
+
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = "gacha-roll-log-" + stamp + ".csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      if (exportBtn) exportBtn.addEventListener("click", exportCSV);
+
+      // ===== Player POV — Monte Carlo over a budget =====
+      var playerBudget = document.getElementById("player-budget");
+      var playerPrice = document.getElementById("player-price");
+      var playerRounds = document.getElementById("player-rounds");
+      var freeToggle = document.getElementById("free-toggle");
+      var freeFields = document.getElementById("free-fields");
+      var freeEvery = document.getElementById("free-every");
+      var freeGet = document.getElementById("free-get");
+      var runPlayerBtn = document.getElementById("run-player");
+      var playerWarnings = document.getElementById("player-warnings");
+      var playerResults = document.getElementById("player-results");
+      var playerStats = document.getElementById("player-stats");
+      var playerInsight = document.getElementById("player-insight");
+      var exportPlayerBtn = document.getElementById("export-player");
+      var lastPlayer = null;
+
+      freeToggle.addEventListener("change", function () { freeFields.hidden = !freeToggle.checked; });
+
+      function playerWarn(list) {
+        playerWarnings.innerHTML = "";
+        var h = document.createElement("div");
+        h.className = "warnings-title";
+        h.textContent = "⚠ Can't run the player simulation — please fix:";
+        playerWarnings.appendChild(h);
+        var ul = document.createElement("ul");
+        list.forEach(function (m) { var li = document.createElement("li"); li.textContent = m; ul.appendChild(li); });
+        playerWarnings.appendChild(ul);
+        playerWarnings.hidden = false;
+      }
+      function playerClear() { playerWarnings.hidden = true; playerWarnings.innerHTML = ""; }
+
+      function stamp() {
+        var p = function (n) { return (n < 10 ? "0" : "") + n; };
+        var t = new Date();
+        return t.getFullYear() + p(t.getMonth() + 1) + p(t.getDate()) + "-" + p(t.getHours()) + p(t.getMinutes()) + p(t.getSeconds());
+      }
+      function downloadText(filename, text) {
+        var blob = new Blob([text], { type: "text/csv;charset=utf-8;" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url; a.download = filename;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function runPlayer() {
+        var rates = readRates();
+        var ratesTotal = RARITY_KEYS.reduce(function (s, k) { return s + (rates[k] || 0); }, 0);
+        var budget = parseFloat(playerBudget.value);
+        var price = parseFloat(playerPrice.value);
+        var rounds = parseInt(playerRounds.value, 10);
+        var freeOn = freeToggle.checked;
+        var everyX = parseInt(freeEvery.value, 10);
+        var getY = parseInt(freeGet.value, 10);
+
+        // Free rolls come from PAID rolls only, and never spawn more free rolls.
+        var paidRolls = (budget > 0 && price > 0) ? Math.floor(budget / price) : 0;
+        var freeRolls = (freeOn && everyX > 0 && getY >= 0) ? Math.floor(paidRolls / everyX) * getY : 0;
+        var totalRolls = paidRolls + freeRolls;
+
+        // ---- validation (block with on-screen warnings, never crash) ----
+        var problems = [];
+        if (!(budget > 0)) problems.push("Budget must be greater than 0.");
+        if (!(price > 0)) problems.push("Price per roll must be greater than 0.");
+        if (!(rounds > 0)) problems.push("Number of rounds must be greater than 0.");
+        if (freeOn && !(everyX > 0)) problems.push("Free Roll Bonus: \"every N paid rolls\" must be greater than 0.");
+        if (freeOn && everyX > 0 && !(getY >= 0)) problems.push("Free Roll Bonus: free rolls granted must be 0 or more.");
+        if (Math.abs(ratesTotal - 100) > 1e-9) problems.push("Drop rates must total 100% to compute SSR odds — they currently total " + (Math.round(ratesTotal * 100) / 100) + "%.");
+        if (budget > 0 && price > 0 && paidRolls < 1) problems.push("Budget is too small to afford a single roll at this price.");
+        if (!problems.length && rounds * totalRolls > 50000000) problems.push("That simulation is very large (" + fmtInt(rounds * totalRolls) + " rolls). Lower the rounds or budget.");
+
+        if (problems.length) { playerWarn(problems); return; }
+        playerClear();
+
+        var pSSR = ratesTotal > 0 ? (rates.SSR || 0) / ratesTotal : 0;   // = SSR/100 when rates total 100
+
+        // ---- Monte Carlo: simulate every round (paid + free rolls each) ----
+        var atLeast1 = 0, totalSSR = 0, best = -Infinity, worst = Infinity;
+        for (var sIdx = 0; sIdx < rounds; sIdx++) {
+          var ssr = 0;
+          for (var r = 0; r < totalRolls; r++) { if (Math.random() < pSSR) ssr++; }
+          if (ssr >= 1) atLeast1++;
+          totalSSR += ssr;
+          if (ssr > best) best = ssr;
+          if (ssr < worst) worst = ssr;
+        }
+        if (best === -Infinity) best = 0;
+        if (worst === Infinity) worst = 0;
+
+        lastPlayer = {
+          budget: budget, price: price,
+          paidRolls: paidRolls, freeRolls: freeRolls, totalRolls: totalRolls,
+          rounds: rounds,
+          probGe1: atLeast1 / rounds * 100,
+          prob0: 100 - (atLeast1 / rounds * 100),
+          avg: totalSSR / rounds,
+          best: best, worst: worst,
+          freeOn: freeOn
+        };
+        renderPlayer(lastPlayer);
+      }
+
+      function renderPlayer(d) {
+        playerStats.innerHTML = "";
+        playerStats.appendChild(statTile("Chance of ≥1 SSR", d.probGe1.toFixed(1) + "%", "in " + fmtInt(d.totalRolls) + " rolls / round", TIER_COLOR.SSR));
+        playerStats.appendChild(statTile("Chance of 0 SSR", d.prob0.toFixed(1) + "%", "the dry run"));
+        playerStats.appendChild(statTile("Average SSR", d.avg.toFixed(2), "mean per round"));
+        playerStats.appendChild(statTile("Best Result", fmtInt(d.best) + " SSR", "luckiest round", "#4ade80"));
+        playerStats.appendChild(statTile("Worst Result", fmtInt(d.worst) + " SSR", "unluckiest round", "#f87171"));
+
+        var rollsText = d.freeRolls > 0
+          ? "~" + fmtInt(d.paidRolls) + " paid + " + fmtInt(d.freeRolls) + " free = " + fmtInt(d.totalRolls) + " rolls"
+          : "~" + fmtInt(d.totalRolls) + " rolls";
+        playerInsight.textContent = "Spending " + fmtInt(d.budget) + " (" + rollsText + ") gives about a " +
+          Math.round(d.probGe1) + "% chance of at least 1 SSR.";
+
+        var pEmpty = document.getElementById("player-empty");
+        if (pEmpty) pEmpty.hidden = true;
+        playerResults.hidden = false;
+      }
+
+      function exportPlayerCSV() {
+        if (!lastPlayer) { console.warn("Run the player simulation first — nothing to export."); return; }
+        var d = lastPlayer;
+        var header = "budget,paid_rolls,free_rolls,total_rolls,simulations,prob_ge1_ssr,prob_0_ssr,avg_ssr";
+        var row = [
+          d.budget, d.paidRolls, d.freeRolls, d.totalRolls, d.rounds,
+          d.probGe1.toFixed(2), d.prob0.toFixed(2), d.avg.toFixed(4)
+        ].join(",");
+        downloadText("gacha-player-pov-summary-" + stamp() + ".csv", "﻿" + header + "\r\n" + row);
+      }
+
+      runPlayerBtn.addEventListener("click", runPlayer);
+      exportPlayerBtn.addEventListener("click", exportPlayerCSV);
+    })();
+  </script>
+</body>
+</html>

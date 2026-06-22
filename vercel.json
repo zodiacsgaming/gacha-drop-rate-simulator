@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/gacha-drop-rate-simulator.html" }
+  ]
+}
